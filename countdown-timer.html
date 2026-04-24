@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Repeat Timer" />
+  <link id="appIcon" rel="apple-touch-icon" />
+  <link id="favicon" rel="icon" type="image/png" />
+  <title>Repeat Timer</title>
+  <script>
+    (function() {
+      const S = 512;
+      const c = document.createElement('canvas');
+      c.width = c.height = S;
+      const ctx = c.getContext('2d');
+      const cx = S / 2, cy = S / 2, r = S / 2;
+
+      // Background
+      ctx.fillStyle = '#0f0f13';
+      ctx.fillRect(0, 0, S, S);
+
+      // Outer glow ring
+      const grd = ctx.createRadialGradient(cx, cy, r * 0.45, cx, cy, r * 0.75);
+      grd.addColorStop(0, 'rgba(108,99,255,0.18)');
+      grd.addColorStop(1, 'rgba(108,99,255,0)');
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.75, 0, Math.PI * 2);
+      ctx.fillStyle = grd;
+      ctx.fill();
+
+      // Track ring (dim)
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.62, -Math.PI / 2, Math.PI * 2 - Math.PI / 2);
+      ctx.strokeStyle = '#2e2e3a';
+      ctx.lineWidth = S * 0.075;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Progress arc (~75%)
+      const arcEnd = -Math.PI / 2 + Math.PI * 2 * 0.75;
+      const grad = ctx.createLinearGradient(cx - r * 0.6, cy, cx + r * 0.6, cy);
+      grad.addColorStop(0, '#a78bfa');
+      grad.addColorStop(1, '#6c63ff');
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.62, -Math.PI / 2, arcEnd);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = S * 0.075;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Inner circle surface
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.48, 0, Math.PI * 2);
+      ctx.fillStyle = '#1c1c24';
+      ctx.fill();
+
+      // Play triangle
+      const ts = r * 0.30;
+      const tx = cx + ts * 0.12;
+      const ty = cy;
+      ctx.beginPath();
+      ctx.moveTo(tx - ts * 0.55, ty - ts * 0.68);
+      ctx.lineTo(tx + ts * 0.75, ty);
+      ctx.lineTo(tx - ts * 0.55, ty + ts * 0.68);
+      ctx.closePath();
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      // Dot accents at rep positions
+      const dotR = S * 0.028;
+      const dotPositions = [0.25, 0.5, 0.75].map(f => ({
+        x: cx + r * 0.62 * Math.cos(Math.PI * 2 * f - Math.PI / 2),
+        y: cy + r * 0.62 * Math.sin(Math.PI * 2 * f - Math.PI / 2),
+      }));
+      dotPositions.forEach(({ x, y }, i) => {
+        ctx.beginPath();
+        ctx.arc(x, y, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = i < 2 ? '#4ade80' : '#2e2e3a';
+        ctx.fill();
+      });
+
+      const url = c.toDataURL('image/png');
+      document.getElementById('appIcon').setAttribute('href', url);
+      document.getElementById('favicon').setAttribute('href', url);
+    })();
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f13;
+      --surface: #1c1c24;
+      --border: #2e2e3a;
+      --accent: #6c63ff;
+      --accent2: #ff6584;
+      --text: #f0f0f5;
+      --muted: #8888a0;
+      --green: #4ade80;
+      --orange: #fb923c;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+      min-height: 100dvh;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 420px;
+      padding: 20px 16px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: var(--text);
+    }
+
+    /* ── Setup card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .field-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .time-input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .time-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+    }
+
+    .time-unit span {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    input[type="number"] {
+      width: 100%;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      font-size: 22px;
+      font-weight: 600;
+      text-align: center;
+      padding: 10px 6px;
+      -webkit-appearance: none;
+      appearance: none;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="number"]:focus {
+      border-color: var(--accent);
+    }
+
+    .colon {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--muted);
+      padding-bottom: 16px;
+    }
+
+    .single-input input {
+      max-width: 120px;
+    }
+
+    .row {
+      display: flex;
+      gap: 16px;
+    }
+
+    .row .field { flex: 1; }
+
+    /* ── Clock face ── */
+    .clock-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .ring-container {
+      position: relative;
+      width: 220px;
+      height: 220px;
+    }
+
+    .ring-svg {
+      transform: rotate(-90deg);
+      width: 220px;
+      height: 220px;
+    }
+
+    .ring-bg { fill: none; stroke: var(--border); stroke-width: 10; }
+    .ring-fg { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 0.5s linear, stroke 0.3s; }
+    .ring-gap { fill: none; stroke: var(--orange); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 0.5s linear; }
+
+    .clock-inner {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .clock-phase {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .clock-time {
+      font-size: 52px;
+      font-weight: 700;
+      letter-spacing: -2px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .clock-rep {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    /* ── Badges ── */
+    .badges {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+    }
+
+    /* ── Controls ── */
+    .controls {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 50px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn:active { transform: scale(0.95); opacity: 0.85; }
+
+    .btn-main {
+      background: var(--accent);
+      color: #fff;
+      padding: 16px 44px;
+      font-size: 17px;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1.5px solid var(--border);
+      padding: 16px 24px;
+    }
+
+    .btn-danger {
+      background: var(--surface);
+      color: var(--accent2);
+      border: 1.5px solid var(--border);
+      padding: 16px 24px;
+    }
+
+    /* ── Rep dots ── */
+    .rep-dots {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+      max-width: 300px;
+    }
+
+    .dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--border);
+      transition: background 0.3s;
+    }
+
+    .dot.done { background: var(--green); }
+    .dot.active { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+    /* ── Finish banner ── */
+    .finish-banner {
+      display: none;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 20px;
+      padding: 24px;
+      text-align: center;
+    }
+
+    .finish-banner.show { display: block; }
+    .finish-banner h2 { font-size: 26px; margin-bottom: 4px; }
+    .finish-banner p { font-size: 14px; opacity: 0.85; }
+
+    .hidden { display: none !important; }
+
+    /* dark number spinner arrows removal */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <h1>Repeat Timer</h1>
+
+  <!-- Setup -->
+  <div class="card" id="setupCard">
+    <div>
+      <div class="field-label">Timer Duration</div>
+      <div class="time-input-row">
+        <div class="time-unit">
+          <input type="number" id="inputMin" min="0" max="99" value="0" placeholder="0" />
+          <span>min</span>
+        </div>
+        <div class="colon">:</div>
+        <div class="time-unit">
+          <input type="number" id="inputSec" min="0" max="59" value="30" placeholder="30" />
+          <span>sec</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <div class="field-label">Repeats</div>
+        <input type="number" id="inputReps" min="1" max="99" value="3" />
+      </div>
+      <div class="field">
+        <div class="field-label">Gap (sec)</div>
+        <input type="number" id="inputGap" min="0" max="999" value="10" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Clock -->
+  <div class="clock-wrap" id="clockWrap">
+    <div class="ring-container">
+      <svg class="ring-svg" viewBox="0 0 220 220">
+        <circle class="ring-bg" cx="110" cy="110" r="100" />
+        <circle class="ring-fg" id="ringFg" cx="110" cy="110" r="100" />
+      </svg>
+      <div class="clock-inner">
+        <div class="clock-phase" id="clockPhase">READY</div>
+        <div class="clock-time" id="clockTime">–:––</div>
+        <div class="clock-rep" id="clockRep"></div>
+      </div>
+    </div>
+
+    <div class="badges" id="badges">
+      <div class="badge"><div class="badge-dot" style="background:var(--accent)"></div><span id="badgeTimer">–</span></div>
+      <div class="badge"><div class="badge-dot" style="background:var(--orange)"></div><span id="badgeGap">–</span></div>
+      <div class="badge"><div class="badge-dot" style="background:var(--green)"></div><span id="badgeReps">–</span></div>
+    </div>
+
+    <div class="rep-dots" id="repDots"></div>
+  </div>
+
+  <!-- Finish -->
+  <div class="finish-banner" id="finishBanner">
+    <h2>All done! 🎉</h2>
+    <p id="finishSummary"></p>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn btn-secondary hidden" id="btnReset" onclick="resetTimer()">Reset</button>
+    <button class="btn btn-main" id="btnStart" onclick="startPause()">Start</button>
+    <button class="btn btn-danger hidden" id="btnSkip" onclick="skipPhase()">Skip</button>
+  </div>
+</div>
+
+<script>
+  // ── Audio beep via Web Audio API ──
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null;
+
+  function beep(freq = 880, duration = 0.12, volume = 0.6) {
+    if (!audioCtx) audioCtx = new AudioCtx();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination);
+    o.frequency.value = freq;
+    o.type = 'sine';
+    g.gain.setValueAtTime(volume, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    o.start(); o.stop(audioCtx.currentTime + duration);
+  }
+
+  function tripleBeep() {
+    beep(880, 0.1);
+    setTimeout(() => beep(880, 0.1), 150);
+    setTimeout(() => beep(1100, 0.18, 0.8), 300);
+  }
+
+  function countdownBeep(n) {
+    // 3..2..1 beeps
+    beep(660, 0.08, 0.4);
+  }
+
+  // ── State ──
+  let totalSec = 0, reps = 1, gapSec = 0;
+  let currentRep = 0;
+  let phase = 'idle'; // idle | running | gap | done
+  let remaining = 0;
+  let interval = null;
+  let running = false;
+  let phaseTotalSec = 0;
+
+  const CIRC = 2 * Math.PI * 100; // 628.3
+
+  function fmt(s) {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return `${m}:${String(sec).padStart(2,'0')}`;
+  }
+
+  function getRingArc(r) {
+    return CIRC * (1 - r);
+  }
+
+  function setRing(ratio, color) {
+    const fg = document.getElementById('ringFg');
+    fg.style.strokeDasharray = CIRC;
+    fg.style.strokeDashoffset = getRingArc(Math.max(0, Math.min(1, ratio)));
+    fg.style.stroke = color;
+  }
+
+  function updateDots() {
+    const wrap = document.getElementById('repDots');
+    wrap.innerHTML = '';
+    for (let i = 1; i <= reps; i++) {
+      const d = document.createElement('div');
+      d.className = 'dot' + (i < currentRep ? ' done' : i === currentRep && phase !== 'gap' ? ' active' : '');
+      wrap.appendChild(d);
+    }
+  }
+
+  function updateBadges() {
+    document.getElementById('badgeTimer').textContent = fmt(totalSec);
+    document.getElementById('badgeGap').textContent = gapSec + 's gap';
+    document.getElementById('badgeReps').textContent = `${currentRep}/${reps}`;
+  }
+
+  function readInputs() {
+    const m = parseInt(document.getElementById('inputMin').value) || 0;
+    const s = parseInt(document.getElementById('inputSec').value) || 0;
+    totalSec = m * 60 + s;
+    reps = Math.max(1, parseInt(document.getElementById('inputReps').value) || 1);
+    gapSec = Math.max(0, parseInt(document.getElementById('inputGap').value) || 0);
+    if (totalSec <= 0) totalSec = 1;
+  }
+
+  function startPhase(p) {
+    phase = p;
+    if (p === 'running') {
+      remaining = totalSec;
+      phaseTotalSec = totalSec;
+      document.getElementById('clockPhase').textContent = `REP ${currentRep} / ${reps}`;
+      setRing(1, 'var(--accent)');
+    } else if (p === 'gap') {
+      remaining = gapSec;
+      phaseTotalSec = gapSec;
+      document.getElementById('clockPhase').textContent = 'REST';
+      setRing(1, 'var(--orange)');
+    }
+    document.getElementById('clockTime').textContent = fmt(remaining);
+    updateDots();
+    updateBadges();
+  }
+
+  function tick() {
+    remaining--;
+
+    if (remaining <= 3 && remaining > 0 && phase === 'running') countdownBeep();
+
+    const ratio = phaseTotalSec > 0 ? remaining / phaseTotalSec : 0;
+    const color = phase === 'gap' ? 'var(--orange)' : 'var(--accent)';
+    setRing(ratio, color);
+    document.getElementById('clockTime').textContent = fmt(remaining);
+
+    if (remaining <= 0) {
+      if (phase === 'running') {
+        tripleBeep();
+        if (currentRep >= reps) {
+          finish();
+        } else if (gapSec > 0) {
+          startPhase('gap');
+        } else {
+          currentRep++;
+          startPhase('running');
+        }
+      } else if (phase === 'gap') {
+        beep(660, 0.1);
+        currentRep++;
+        startPhase('running');
+      }
+      updateDots();
+      updateBadges();
+    }
+  }
+
+  function finish() {
+    clearInterval(interval);
+    running = false;
+    phase = 'done';
+    document.getElementById('clockPhase').textContent = 'DONE';
+    document.getElementById('clockTime').textContent = '0:00';
+    setRing(0, 'var(--green)');
+    updateDots();
+
+    const banner = document.getElementById('finishBanner');
+    banner.classList.add('show');
+    document.getElementById('finishSummary').textContent =
+      `${reps} × ${fmt(totalSec)}${gapSec ? ` with ${gapSec}s gaps` : ''} completed`;
+
+    document.getElementById('btnStart').textContent = 'Restart';
+    document.getElementById('btnStart').classList.remove('hidden');
+    document.getElementById('btnSkip').classList.add('hidden');
+
+    // vibrate if supported
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
+  }
+
+  function startPause() {
+    if (!audioCtx) audioCtx = new AudioCtx(); // unlock on first tap
+
+    if (phase === 'idle' || phase === 'done') {
+      readInputs();
+      currentRep = 1;
+      document.getElementById('finishBanner').classList.remove('show');
+      document.getElementById('btnReset').classList.remove('hidden');
+      document.getElementById('btnSkip').classList.remove('hidden');
+      updateBadges();
+      startPhase('running');
+      running = true;
+      interval = setInterval(tick, 1000);
+      document.getElementById('btnStart').textContent = 'Pause';
+      return;
+    }
+
+    if (running) {
+      clearInterval(interval);
+      running = false;
+      document.getElementById('btnStart').textContent = 'Resume';
+      document.getElementById('clockPhase').textContent = 'PAUSED';
+    } else {
+      running = true;
+      interval = setInterval(tick, 1000);
+      document.getElementById('btnStart').textContent = 'Pause';
+      if (phase === 'gap') {
+        document.getElementById('clockPhase').textContent = 'REST';
+      } else {
+        document.getElementById('clockPhase').textContent = `REP ${currentRep} / ${reps}`;
+      }
+    }
+  }
+
+  function resetTimer() {
+    clearInterval(interval);
+    running = false;
+    phase = 'idle';
+    currentRep = 0;
+    document.getElementById('finishBanner').classList.remove('show');
+    document.getElementById('clockPhase').textContent = 'READY';
+    document.getElementById('clockTime').textContent = '–:––';
+    document.getElementById('clockRep').textContent = '';
+    document.getElementById('repDots').innerHTML = '';
+    setRing(1, 'var(--accent)');
+    document.getElementById('btnStart').textContent = 'Start';
+    document.getElementById('btnReset').classList.add('hidden');
+    document.getElementById('btnSkip').classList.add('hidden');
+    updateBadges();
+  }
+
+  function skipPhase() {
+    remaining = 1; // will tick to 0 naturally next second, or force now
+    tick();
+  }
+
+  // Init display
+  function initDisplay() {
+    readInputs();
+    document.getElementById('badgeTimer').textContent = fmt(totalSec);
+    document.getElementById('badgeGap').textContent = gapSec + 's gap';
+    document.getElementById('badgeReps').textContent = `0/${reps}`;
+    setRing(1, 'var(--accent)');
+  }
+
+  ['inputMin','inputSec','inputReps','inputGap'].forEach(id => {
+    document.getElementById(id).addEventListener('input', () => {
+      if (phase === 'idle') initDisplay();
+    });
+  });
+
+  initDisplay();
+</script>
+</body>
+</html>
